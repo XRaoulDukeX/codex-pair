@@ -1,0 +1,66 @@
+#!/bin/bash
+# Fake codex for the launcher tests. FAKE_MODE picks the behaviour.
+out=""; prev=""; resume_id=""; seen_resume=0
+for a in "$@"; do
+  [[ "$prev" == "-o" ]] && out="$a"
+  [[ $seen_resume -eq 1 && -z "$resume_id" && "$a" != -* ]] && resume_id="$a"
+  [[ "$a" == resume ]] && seen_resume=1
+  prev="$a"
+done
+printf '%s\n' "$*" >> "${FAKE_LOG:-/dev/null}"
+cat > "${FAKE_STDIN:-/dev/null}"
+[[ "${FAKE_MODE:-}" == hang ]] && exec sleep 30
+if [[ "${FAKE_MODE:-}" == stubborn ]]; then trap '' TERM; while :; do sleep 0.2; done; fi
+if [[ "${FAKE_MODE:-}" == spawner ]]; then sleep 31 & wait; fi
+[[ -n "${FAKE_ADD:-}" ]] && echo x > "$FAKE_ADD"   # a picture added mid-round
+id=${resume_id:-11111111-2222-3333-4444-555555555555}
+mode=${FAKE_MODE:-ok}
+text="reply from fake ($mode)"
+[[ "$mode" == wrongthread ]] && id=99999999-2222-3333-4444-555555555555
+[[ "$mode" == sleep ]] && sleep 2
+case "$mode" in
+  fail) echo "boom" >&2; exit 1 ;;
+  nojson) exit 0 ;;
+  notjson) echo "not json at all"; exit 0 ;;
+esac
+echo "{\"type\":\"thread.started\",\"thread_id\":\"$id\"}"
+[[ "$mode" == recovered ]] && echo '{"type":"error","message":"Reconnecting... 1/5"}'
+if [[ "$mode" == badutf ]]; then
+  echo '{"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"A�B"}}'
+  echo '{"type":"turn.completed","usage":{"reasoning_output_tokens":1}}'
+  printf 'A\377B\n' > "$out"
+  exit 0
+fi
+if [[ "$mode" == analysis ]]; then
+  echo '{"type":"item.completed","item":{"type":"agent_message","phase":"analysis","text":"I will inspect the diff."}}'
+  echo '{"type":"turn.completed","usage":{"reasoning_output_tokens":1}}'
+  printf 'I will inspect the diff.\n' > "$out"
+  exit 0
+fi
+if [[ "$mode" == crlf ]]; then
+  echo '{"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"Line 1\r\nLine 2"}}'
+  echo '{"type":"turn.completed","usage":{"reasoning_output_tokens":1}}'
+  printf 'Line 1\r\nLine 2\n' > "$out"
+  exit 0
+fi
+if [[ "$mode" == commentary ]]; then
+  echo '{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"I will inspect the diff."}}'
+  echo '{"type":"turn.completed","usage":{"reasoning_output_tokens":1}}'
+  printf 'I will inspect the diff.\n' > "$out"
+  exit 0
+fi
+[[ "$mode" == twothreads ]] && echo '{"type":"thread.started","thread_id":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"}'
+if [[ "$mode" == dashn ]]; then
+  echo '{"type":"item.completed","item":{"type":"reasoning","text":"-n"}}'
+else
+  echo '{"type":"item.completed","item":{"type":"reasoning","text":"**Plan** with \"quotes\"\nline two"}}'
+fi
+[[ "$mode" == noagent || "$mode" == emptyreply ]] || echo "{ \"type\": \"item.completed\", \"item\": { \"type\": \"agent_message\", \"text\": \"$text\", \"phase\": \"final_answer\" } }"
+[[ "$mode" == turnfailed ]] && echo '{"type":"turn.failed","error":{"message":"x"}}'
+[[ "$mode" == noturn ]] || echo '{ "type": "turn.completed", "usage": { "reasoning_output_tokens": 42 } }'
+case "$mode" in
+  emptyreply) ;;
+  stale) printf 'Previous reply\n' > "$out" ;;
+  *) printf '%s\n' "$text" > "$out" ;;
+esac
+exit 0

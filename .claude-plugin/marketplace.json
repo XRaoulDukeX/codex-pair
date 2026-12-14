@@ -1,0 +1,5 @@
+{
+  "name": "codex-pair",
+  "owner": { "name": "codex-pair" },
+  "plugins": [{ "name": "codex-pair", "source": "./" }]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "codex-pair",
+  "version": "0.1.0",
+  "description": "Work with Codex as a read-only reviewer: 4 agreed uses, evidence rule, stop rule, and a guard that keeps Codex's sandbox read-only."
+}
